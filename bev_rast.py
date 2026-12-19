@@ -30,3 +30,31 @@ def bev_convert(point:torch.Tensor):
     log_density = torch.clamp(torch.log(1+num_pt) / np.log(32), max=1)
     bev_fmap = torch.stack((log_density, mean_intensity, max_z), dim=0)
     return bev_fmap
+
+def get_bev_boxes(boxes:torch.tensor):
+    # N, (x, y, z, l, w, h, yaw)
+    valid_mask = ((boxes[:,0] >= VALID_X[0]) & (boxes[:,0] < VALID_X[1]) & 
+                (boxes[:,1] >= VALID_Y[0]) & (boxes[:,1] < VALID_Y[1]) &
+                (boxes[:,2] >= VALID_Z[0]) & (boxes[:,2] < VALID_Z[1]))
+    valid_boxes = boxes[valid_mask]
+    u_center = (valid_boxes[:,1]-VALID_Y[0]) / CELL_SIZE
+    v_center = (valid_boxes[:,0]-VALID_X[0]) / CELL_SIZE
+
+    l = valid_boxes[:,3]/2 / CELL_SIZE
+    w = valid_boxes[:,4]/2 / CELL_SIZE
+    c = torch.cos(valid_boxes[:,6]) 
+    s = torch.sin(valid_boxes[:,6])
+    ll = torch.stack((u_center + w*c + l*s, 
+                      v_center + l*c - w*s),dim=0).T
+
+    lr = torch.stack((u_center - w*c + l*s,
+                      v_center + l*c + w*s),dim=0).T
+    
+    bl = torch.stack((u_center + w*c - l*s, 
+                      v_center - l*c - w*s),dim=0).T
+    
+    br = torch.stack((u_center - w*c - l*s, 
+                      v_center - l*c + w*s),dim=0).T
+
+    mat = torch.stack((ll,lr,br,bl),dim=-1).transpose(1,2)
+    return mat 

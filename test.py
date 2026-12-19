@@ -1,4 +1,4 @@
-from bev_rast import bev_convert
+from bev_rast import bev_convert, get_bev_boxes
 import torch
 
 a = torch.tensor(((0.32,0.16,0,0),(-10,2,3,4)))
@@ -19,8 +19,18 @@ p = torch.tensor(p)
 f1 = bev_convert(p)
 
 p1 = f1.detach().numpy()
-cv2.imshow("Image Window", p1[1,:,:])
-print(p1.shape)
-cv2.waitKey(0)
+b = torch.tensor(b)
+bx = get_bev_boxes(b)
+bx = bx.numpy()
 
-print(p.shape, b.shape)
+
+ch = p1[2,:,:]  
+
+img = np.ascontiguousarray((ch * 255).clip(0, 255).astype(np.uint8))
+img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)   
+
+cv2.polylines(img, bx.astype(np.int32), isClosed=True, color=(0, 255, 255), thickness=1)
+
+cv2.imshow("Image Window", img)
+
+cv2.waitKey(0)
