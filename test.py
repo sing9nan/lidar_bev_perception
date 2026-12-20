@@ -29,8 +29,34 @@ ch = p1[2,:,:]
 img = np.ascontiguousarray((ch * 255).clip(0, 255).astype(np.uint8))
 img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)   
 
-cv2.polylines(img, bx.astype(np.int32), isClosed=True, color=(0, 255, 255), thickness=1)
+# cv2.polylines(img, bx.astype(np.int32), isClosed=True, color=(0, 255, 255), thickness=1)
 
-cv2.imshow("Image Window", img)
+# cv2.imshow("Image Window", img)
 
-cv2.waitKey(0)
+# cv2.waitKey(0)
+
+from detector  import Residual2D
+# device = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
+with torch.autocast(device_type="cuda", dtype=torch.float16,):
+    # x = torch.randn(2, 64, 100, 88)
+    # y = Residual2D(64, 64, 1)(x)
+    # print(y.shape) 
+
+    # y = Residual2D(64, 128, 2)(x)
+    # print(y.shape)
+
+    # # test 3: gradients
+    # block = Residual2D(64, 128, 2)
+    # block(x).sum().backward()
+    # for name, p in block.named_parameters():
+    #     assert p.grad is not None, name
+
+    from detector import Detector 
+    m =  Detector()
+    x = torch.randn(2, 4, 432, 496)
+    out = m(x)
+    sum(v.sum() for v in out.values()).backward()
+
+    for name, p in m.named_parameters():
+        assert p.grad is not None, f"no grad: {name}"
+        assert torch.isfinite(p.grad).all(), f"bad grad: {name}"
