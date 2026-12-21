@@ -22,3 +22,15 @@ Finished:
 - When predicting probability, we can initialize the bias term to -2.19. The predicition start with 
 near 0.1, which prevent swamping the loss.
 
+## 2026-12-20
+Finished: 
+- Focal Loss, regression loss
+- Dataset class, cli, training loop
+- Overfit on 10 samples with 300 epochs, final loss: 0.087
+
+### Key takeaway for the day
+- Use logsigmoid to compute log p and log(1-p) with logsigmoid from the logits. no log(0), and no clamp is needed
+- Use gather to pick entries(centers) in dense matrix from sparse indexs
+- bf16 have same range as fp32 but less precise
+- Focal loss positive term handel center loss, negative term handel non center with (1-target)^4 to reduce penalty for cells around the center
+- l1 loss have reduction "mean" or "sum", whcich can normalize by myself
