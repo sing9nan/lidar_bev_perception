@@ -7,16 +7,16 @@ class BEVDataset(Dataset):
     def __init__(self, path):
         archive = np.load(path, allow_pickle=False)
 
-        self.bev = archive["bev"][:10]
-        self.heatmap = archive["heatmap"][:10]
-        self.inds = archive["inds"][:10]
-        self.mask = archive["mask"][:10]
-        self.reg = archive["reg"][:10]
-        self.height = archive["height"][:10]
-        self.dims = archive["dims"][:10]
-        self.rot = archive["rot"][:10]
-        self.boxes = archive["boxes"][:10]
-        self.box_mask = archive["box_mask"][:10]
+        self.bev = archive["bev"]
+        self.heatmap = archive["heatmap"]
+        self.inds = archive["inds"]
+        self.mask = archive["mask"]
+        self.reg = archive["reg"]
+        self.height = archive["height"]
+        self.dims = archive["dims"]
+        self.rot = archive["rot"]
+        self.boxes = archive["boxes"]
+        self.box_mask = archive["box_mask"]
 
     def __len__(self):
         return len(self.bev)
