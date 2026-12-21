@@ -51,12 +51,32 @@ with torch.autocast(device_type="cuda", dtype=torch.float16,):
     # for name, p in block.named_parameters():
     #     assert p.grad is not None, name
 
-    from detector import Detector 
-    m =  Detector()
-    x = torch.randn(2, 4, 432, 496)
-    out = m(x)
-    sum(v.sum() for v in out.values()).backward()
+    # from detector import Detector 
+    # m =  Detector()
+    # x = torch.randn(2, 4, 432, 496)
+    # out = m(x)
+    # sum(v.sum() for v in out.values()).backward()
 
-    for name, p in m.named_parameters():
-        assert p.grad is not None, f"no grad: {name}"
-        assert torch.isfinite(p.grad).all(), f"bad grad: {name}"
+    # for name, p in m.named_parameters():
+    #     assert p.grad is not None, f"no grad: {name}"
+    #     assert torch.isfinite(p.grad).all(), f"bad grad: {name}"
+    # from loss_function import focal_loss, regression_loss
+    # tar = torch.zeros((1,5,5))
+    # tar[:,:,-1] = torch.ones((1,1,5))
+    # pred = torch.ones((1,5,5)) * -100
+    # l = focal_loss(tar,pred)
+
+    # target = torch.flatten(tar,-2,-1)
+    # target = torch.zeros((2,64,2))
+    # target[0,25,0] = 10
+    # predict = torch.zeros((2,2,5,5))
+    # predict[:,:,4,0] = 2
+    # idx = torch.ones((2,64))
+    # idx[0,25] = 20
+    # valid = torch.zeros((2,64), dtype=torch.bool)
+    # valid[0,25] = 1
+    # valid[1,25] = 1
+    # regression_loss(target,predict,idx,valid)
+
+    from workflow import train
+    train(None)
