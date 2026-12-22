@@ -39,8 +39,8 @@ def train(args):
     use_amp = device == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
-    train_data = BEVDataset("data/train.npz", args.overfit)
-    val_data = BEVDataset("data/val.npz", False) 
+    train_data = BEVDataset("data/train.npz", args.overfit, do_augment=True)
+    val_data = BEVDataset("data/val.npz", args.overfit, False) 
     
     loader = DataLoader(
         train_data,
@@ -106,21 +106,22 @@ def train(args):
         model.eval()
         total_val_loss = []
         total_val_terms = []
-        with torch.inference_mode():
-            for batch in validation:
-                with torch.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
-                    bev, target, boxes, mask  = batch
-                    bev = bev.to(device)
-                    target = {k: v.to(device) for k, v in target.items()}
-                    predict = model(bev)
-                    val_loss, val_terms = total_loss(predict, target) 
-                    total_val_loss.append(float(val_loss.detach()))
-                    total_val_terms.append({k: float(t.detach()) for k, t in val_terms.items()})
+        if not args.overfit:
+            with torch.inference_mode():
+                for batch in validation:
+                    with torch.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
+                        bev, target, boxes, mask  = batch
+                        bev = bev.to(device)
+                        target = {k: v.to(device) for k, v in target.items()}
+                        predict = model(bev)
+                        val_loss, val_terms = total_loss(predict, target) 
+                        total_val_loss.append(float(val_loss.detach()))
+                        total_val_terms.append({k: float(t.detach()) for k, t in val_terms.items()})
 
         # Loss curve    
-        val_mean =float(np.mean(total_val_loss))     
+        val_mean = float(np.mean(total_val_loss)) if not args.overfit else float(0.0) 
         terms_mean = {k: float(np.mean([d[k] for d in all_losses])) for k in all_losses[0]}
-        val_terms_mean = {k: float(np.mean([d[k] for d in total_val_terms])) for k in total_val_terms[0]}
+        val_terms_mean = {k: float(np.mean([d[k] for d in total_val_terms])) for k in total_val_terms[0]} if not args.overfit else float(0.0)
         row = dict(
             epoch=epoch,
             loss=float(np.mean(losses)),
@@ -164,9 +165,10 @@ def train(args):
             best=best,
             best_checkpoint=best_checkpoint,
         )
-        atomic_save(recovery, args.output / "checkpoint_last.pt")
+        if(not args.overfit):
+            atomic_save(recovery, args.output / "checkpoint_last.pt")
 
-        if epoch % 5 == 0:
+        if not args.overfit and epoch % 5 == 0:
             atomic_save(ckpt, args.output / f"checkpoint_{epoch:03d}.pt")
         
     if(args.overfit):
