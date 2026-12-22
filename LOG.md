@@ -34,3 +34,12 @@ Finished:
 - bf16 have same range as fp32 but less precise
 - Focal loss positive term handel center loss, negative term handel non center with (1-target)^4 to reduce penalty for cells around the center
 - l1 loss have reduction "mean" or "sum", whcich can normalize by myself
+
+## 2026-12-21
+Finished: 
+- Decode prediction heatmap to 3D boxes with top-K centers
+- Compare the overfit prediction 3D boxes to GT, with similar positions and sizes and confidence ~0.6-0.9
+### Key takeaway for the day
+- Use 2D max pool to perform non-maximum suppression for centers
+- GradScaler scales the loss up in fp16 so that small gradients don't underflow to 0 
+ 

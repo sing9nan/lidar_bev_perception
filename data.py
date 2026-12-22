@@ -4,19 +4,19 @@ import torch
 
 
 class BEVDataset(Dataset):
-    def __init__(self, path):
+    def __init__(self, path, overfit):
         archive = np.load(path, allow_pickle=False)
 
-        self.bev = archive["bev"]
-        self.heatmap = archive["heatmap"]
-        self.inds = archive["inds"]
-        self.mask = archive["mask"]
-        self.reg = archive["reg"]
-        self.height = archive["height"]
-        self.dims = archive["dims"]
-        self.rot = archive["rot"]
-        self.boxes = archive["boxes"]
-        self.box_mask = archive["box_mask"]
+        self.bev = archive["bev"] if not overfit else archive["bev"][:10] 
+        self.heatmap = archive["heatmap"] if not overfit else archive["heatmap"][:10] 
+        self.inds = archive["inds"] if not overfit else archive["inds"][:10] 
+        self.mask = archive["mask"] if not overfit else archive["mask"][:10] 
+        self.reg = archive["reg"] if not overfit else archive["reg"][:10] 
+        self.height = archive["height"] if not overfit else archive["height"][:10] 
+        self.dims = archive["dims"] if not overfit else archive["dims"][:10] 
+        self.rot = archive["rot"] if not overfit else archive["rot"][:10] 
+        self.boxes = archive["boxes"] if not overfit else archive["boxes"][:10] 
+        self.box_mask = archive["box_mask"] if not overfit else archive["box_mask"][:10] 
 
     def __len__(self):
         return len(self.bev)
