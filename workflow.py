@@ -7,6 +7,9 @@ from torch.utils.data import DataLoader
 from data import BEVDataset
 import time
 from torch.utils.data import DataLoader, Subset
+import copy
+from pathlib import Path
+import math
 
 def device_name(name):
     """Select CUDA when available, while retaining CPU smoke-test support."""
@@ -15,6 +18,14 @@ def device_name(name):
         if name == "auto" and torch.cuda.is_available()
         else ("cpu" if name == "auto" else name)
     )
+
+def atomic_save(value, path):
+    """Replace a complete checkpoint only after torch.save succeeds."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".partial")
+    torch.save(value, temporary)
+    temporary.replace(path)
 
 def train(args):
     from detector import Detector
@@ -49,12 +60,28 @@ def train(args):
     n_params = sum(p.numel() for p in model.parameters())
     print(f"{n_params:,}")
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    epochs = 1 if args.smoke else max(args.epochs, 1)
+    epochs = 2 if args.smoke else max(args.epochs, 1)
 
-    history = []
-    best = -1.0
+    total, warm = epochs * len(loader), len(loader)
+    def lr_scale(step):
+        if step < warm:
+            return (step + 1) / warm
+        t = (step - warm) / max(1, total - warm)
+        return 0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * t))
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_scale)
+
+    start_epoch, best, history = 1, float("inf"), []
     best_checkpoint = None
-    for epoch in range(1, epochs + 1):
+    if args.resume:
+        ck = torch.load(args.output / "checkpoint_last.pt", map_location=device, weights_only=False)
+        model.load_state_dict(ck["model_state"])
+        optimizer.load_state_dict(ck["optimizer"])
+        scheduler.load_state_dict(ck["scheduler"])
+        scaler.load_state_dict(ck["scaler"])
+        start_epoch, best, history = ck["epoch"] + 1, ck["best"], ck["history"]
+        best_checkpoint = ck["best_checkpoint"]
+        
+    for epoch in range(start_epoch, epochs + 1):
         model.train()
         losses = []
         all_losses = []
@@ -71,16 +98,35 @@ def train(args):
                 scaler.scale(loss).backward()
                 scaler.step(optimizer)
                 scaler.update()
+                scheduler.step()
                 losses.append(float(loss.detach()))
                 all_losses.append({k: float(t.detach()) for k, t in terms.items()})
-                
             bar.set_postfix(loss=f"{np.mean(losses):.4f}") 
 
+        model.eval()
+        total_val_loss = []
+        total_val_terms = []
+        with torch.inference_mode():
+            for batch in validation:
+                with torch.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
+                    bev, target, boxes, mask  = batch
+                    bev = bev.to(device)
+                    target = {k: v.to(device) for k, v in target.items()}
+                    predict = model(bev)
+                    val_loss, val_terms = total_loss(predict, target) 
+                    total_val_loss.append(float(val_loss.detach()))
+                    total_val_terms.append({k: float(t.detach()) for k, t in val_terms.items()})
+
+        # Loss curve    
+        val_mean =float(np.mean(total_val_loss))     
         terms_mean = {k: float(np.mean([d[k] for d in all_losses])) for k in all_losses[0]}
+        val_terms_mean = {k: float(np.mean([d[k] for d in total_val_terms])) for k in total_val_terms[0]}
         row = dict(
             epoch=epoch,
             loss=float(np.mean(losses)),
             terms=terms_mean,
+            val_loss = val_mean,
+            val_terms = val_terms_mean, 
             seconds=time.perf_counter() - epoch_start,
         )
         history.append(row)
@@ -88,6 +134,41 @@ def train(args):
             write_json(args.output / "smoke_training_curve.json", history)
         else:
             write_json(args.output / "training_curve.json", history)
+
+        # Checkpoints
+        ckpt = dict(
+            model_state=model.state_dict(),
+            epoch=epoch,
+            validation=val_mean,
+        )
+        if val_mean < best:
+            best = val_mean
+            best_checkpoint = copy.deepcopy(ckpt)
+            best_checkpoint["model_state"] = {
+                k: v.detach().cpu().clone() for k, v in ckpt["model_state"].items()
+            } 
+            best_path = (
+                args.output / "smoke_checkpoint_best.pt"
+                if args.smoke
+                else  args.output / "checkpoint_best.pt"
+            )
+            atomic_save(best_checkpoint, best_path)
+
+        recovery = dict(
+            **ckpt,
+            resume_format=1,
+            optimizer=optimizer.state_dict(),
+            scheduler=scheduler.state_dict(),
+            scaler=scaler.state_dict(),
+            history=history,
+            best=best,
+            best_checkpoint=best_checkpoint,
+        )
+        atomic_save(recovery, args.output / "checkpoint_last.pt")
+
+        if epoch % 5 == 0:
+            atomic_save(ckpt, args.output / f"checkpoint_{epoch:03d}.pt")
+        
     if(args.overfit):
         bar = tqdm(loader, desc=f"epoch {epoch}/{epochs}", leave=False, dynamic_ncols=True)
         records = []
