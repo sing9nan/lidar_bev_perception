@@ -43,3 +43,21 @@ Finished:
 - Use 2D max pool to perform non-maximum suppression for centers
 - GradScaler scales the loss up in fp16 so that small gradients don't underflow to 0 
  
+ ## 2026-12-22
+Finished: 
+- Save running checkpoints
+- Add y flip augmentation
+- Rotated BEV IoU, AP, precision, recall
+- Evaluation on the validation set
+### Key takeaway for the day
+- Rotated IoU with polygon clipping: cut one box by each edge of the other, one edge at a time.
+  - The sign of the cross product tells which side of the edge a point is on (left = inside). (Stay with clockwise:left or counter-clockwise:right)
+  - For each clipping edge, walk around the remaining polygon and look at the previous and current point:
+    - both inside: keep current
+    - inside to outside: add the crossing point
+    - outside to inside: add the crossing point, then current
+    - both outside: add nothing
+  - The points left after all four edges are the corners of the overlap
+- Area for polygon -> shoelace algorithm
+- 
+ 
