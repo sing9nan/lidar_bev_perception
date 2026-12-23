@@ -30,7 +30,7 @@ def atomic_save(value, path):
 def train(args):
     from detector import Detector
     from loss_function import total_loss 
-    from bev_rast import decode_prediction
+    from utils import decode_prediction
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -197,3 +197,34 @@ def train(args):
                         })
                         frame_id += 1
         write_json(args.output / "box.json", records)
+
+def evaluate(args):
+    from detector import Detector
+    from utils import evaluate_frames, decode_prediction
+    device = device_name(args.device)
+    use_amp = device == "cuda"
+    val_data = BEVDataset("data/val.npz", args.overfit, False) 
+    validation = DataLoader(
+        val_data,
+        batch_size=args.batch_size,
+        num_workers=args.workers,
+        pin_memory=use_amp,
+    )
+    ck = torch.load(args.model, map_location=device, weights_only=False)
+
+    model = Detector().to(device)
+    model.load_state_dict(ck["model_state"])
+    model.eval()
+    predictions, gt_boxes = [], []
+    with torch.inference_mode():
+        for bev, _, boxes, mask in validation:
+            with torch.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
+                output = model(bev.to(device))
+            output = {k: v.float() for k, v in output.items()}
+            predictions.extend(decode_prediction(output, score_threshold=0.05, k=64))
+            for b in range(len(boxes)):
+                gt_boxes.append(boxes[b][mask[b].bool()].numpy())
+
+    for thr in (0.5, 0.7):
+        metrics = evaluate_frames(predictions, gt_boxes, iou_threshold=thr)
+        print(f"AP@{thr}: {metrics['ap_50']:.4f}")
