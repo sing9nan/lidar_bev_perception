@@ -18,6 +18,7 @@ if __name__ == "__main__":
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--model", type=str, default="output/checkpoint_best.pt")
+    parser.add_argument("--augment", action="store_true")
 
     args = parser.parse_args()
     if(args.action == "download"):

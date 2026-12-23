@@ -30,7 +30,7 @@ def atomic_save(value, path):
 def train(args):
     from detector import Detector
     from loss_function import total_loss 
-    from utils import decode_prediction
+    from utils import decode_prediction, evaluate_frames
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -39,7 +39,7 @@ def train(args):
     use_amp = device == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
-    train_data = BEVDataset("data/train.npz", args.overfit, do_augment=True)
+    train_data = BEVDataset("data/train.npz", args.overfit, do_augment=args.augment and not args.overfit)
     val_data = BEVDataset("data/val.npz", args.overfit, False) 
     
     loader = DataLoader(
@@ -70,7 +70,7 @@ def train(args):
         return 0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * t))
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_scale)
 
-    start_epoch, best, history = 1, float("inf"), []
+    start_epoch, best, history = 1, float(-1.0), []
     best_checkpoint = None
     if args.resume:
         ck = torch.load(args.output / "checkpoint_last.pt", map_location=device, weights_only=False)
@@ -106,28 +106,40 @@ def train(args):
         model.eval()
         total_val_loss = []
         total_val_terms = []
-        if not args.overfit:
-            with torch.inference_mode():
-                for batch in validation:
-                    with torch.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
-                        bev, target, boxes, mask  = batch
-                        bev = bev.to(device)
-                        target = {k: v.to(device) for k, v in target.items()}
-                        predict = model(bev)
-                        val_loss, val_terms = total_loss(predict, target) 
-                        total_val_loss.append(float(val_loss.detach()))
-                        total_val_terms.append({k: float(t.detach()) for k, t in val_terms.items()})
+        predictions, gt_boxes = [], []
 
+        with torch.inference_mode():
+            for batch in validation:
+                with torch.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
+                    bev, target, boxes, mask  = batch
+                    bev = bev.to(device)
+                    target = {k: v.to(device) for k, v in target.items()}
+                    predict = model(bev)
+                    val_loss, val_terms = total_loss(predict, target) 
+                    total_val_loss.append(float(val_loss.detach()))
+                    total_val_terms.append({k: float(t.detach()) for k, t in val_terms.items()})
+                    predict = {k: v.float() for k, v in predict.items()}
+                    predictions.extend(decode_prediction(predict, score_threshold=0.05, k=64))
+                    for b in range(len(boxes)):
+                        gt_boxes.append(boxes[b][mask[b].bool()].numpy())
+            metrics = evaluate_frames(predictions, gt_boxes)
+            metrics70 = evaluate_frames(predictions, gt_boxes, 0.7)
         # Loss curve    
-        val_mean = float(np.mean(total_val_loss)) if not args.overfit else float(0.0) 
+        val_mean = float(np.mean(total_val_loss)) 
         terms_mean = {k: float(np.mean([d[k] for d in all_losses])) for k in all_losses[0]}
-        val_terms_mean = {k: float(np.mean([d[k] for d in total_val_terms])) for k in total_val_terms[0]} if not args.overfit else float(0.0)
+        val_terms_mean = {k: float(np.mean([d[k] for d in total_val_terms])) for k in total_val_terms[0]}
         row = dict(
             epoch=epoch,
             loss=float(np.mean(losses)),
             terms=terms_mean,
             val_loss = val_mean,
             val_terms = val_terms_mean, 
+            ap50=metrics["ap"],
+            precision=metrics["precision"],
+            recall=metrics["recall"],
+            ap70=metrics70["ap"],
+            ground_truth_boxes=metrics["ground_truth_boxes"],
+            predicted_boxes=metrics["predicted_boxes"],
             seconds=time.perf_counter() - epoch_start,
         )
         history.append(row)
@@ -140,10 +152,10 @@ def train(args):
         ckpt = dict(
             model_state=model.state_dict(),
             epoch=epoch,
-            validation=val_mean,
+            metrics=metrics,
         )
-        if val_mean < best:
-            best = val_mean
+        if metrics70["ap"] > best:
+            best =  metrics70["ap"]
             best_checkpoint = copy.deepcopy(ckpt)
             best_checkpoint["model_state"] = {
                 k: v.detach().cpu().clone() for k, v in ckpt["model_state"].items()
@@ -161,9 +173,16 @@ def train(args):
             optimizer=optimizer.state_dict(),
             scheduler=scheduler.state_dict(),
             scaler=scaler.state_dict(),
+            ap50=metrics["ap"],
+            precision=metrics["precision"],
+            recall=metrics["recall"],
+            ap70=metrics70["ap"],
+            ground_truth_boxes=metrics["ground_truth_boxes"],
+            predicted_boxes=metrics["predicted_boxes"],
             history=history,
             best=best,
             best_checkpoint=best_checkpoint,
+            args=args
         )
         if(not args.overfit):
             atomic_save(recovery, args.output / "checkpoint_last.pt")
@@ -227,4 +246,4 @@ def evaluate(args):
 
     for thr in (0.5, 0.7):
         metrics = evaluate_frames(predictions, gt_boxes, iou_threshold=thr)
-        print(f"AP@{thr}: {metrics['ap_50']:.4f}")
+        print(f"AP@{thr}: {metrics['ap']:.4f}")

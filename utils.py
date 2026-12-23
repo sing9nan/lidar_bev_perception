@@ -150,7 +150,7 @@ def evaluate_frames(predictions: list[dict], gt_boxes: list[np.ndarray], iou_thr
         (recall_curve[changes + 1] - recall_curve[changes]) * precision_curve[changes + 1]
     ))
     return {
-        "ap_50": average_precision,
+        "ap": average_precision,
         "precision": float(precision[-1]) if len(precision) else 0.0,
         "recall": float(recall[-1]) if len(recall) else 0.0,
         "precision_curve": precision.tolist(),

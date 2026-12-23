@@ -48,10 +48,10 @@ Finished:
 - Save running checkpoints
 - Add y flip augmentation
 - Rotated BEV IoU, AP, precision, recall
-- Evaluation on the validation set
+- Evaluation on the validation set, select best checkpoint using the evaluated AP
 ### Key takeaway for the day
 - Rotated IoU with polygon clipping: cut one box by each edge of the other, one edge at a time.
-  - The sign of the cross product tells which side of the edge a point is on (left = inside). (Stay with clockwise:left or counter-clockwise:right)
+  - The sign of the cross product tells which side of the edge a point is on (left = inside). (Stay with clockwise:right or counter-clockwise:left)
   - For each clipping edge, walk around the remaining polygon and look at the previous and current point:
     - both inside: keep current
     - inside to outside: add the crossing point
@@ -59,5 +59,4 @@ Finished:
     - both outside: add nothing
   - The points left after all four edges are the corners of the overlap
 - Area for polygon -> shoelace algorithm
-- 
  
