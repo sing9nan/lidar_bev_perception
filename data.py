@@ -38,8 +38,8 @@ class BEVDataset(Dataset):
             bev = torch.flip(bev, dims=[-2])
             target["heatmap"] = torch.flip(target["heatmap"], dims=[-2])
             target["inds"] = (99 - target["inds"] // 88) *88 + (target["inds"] % 88) 
-            target["reg"][:,1] = -target["reg"][:,1]
-            target["rot"][:, 0] = 1 - target["rot"][:, 0] 
+            target["reg"][:,1] = 1 - target["reg"][:,1]
+            target["rot"][:, 0] = -target["rot"][:, 0] 
             boxes[:, 1] = -boxes[:, 1]
             boxes[:, 6] = -boxes[:, 6]
 
